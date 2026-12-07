@@ -14,8 +14,24 @@ from ctxbench.strategies.base import ContextStrategy, body, pinned  # noqa: F401
 class ObservationMasking(ContextStrategy):
     name = "masking"
 
-    def __init__(self, window=5):
+    # The Complexity Trap keeps the 10 most recent observations (M=10).
+    # The repo's original default was 5; changed to match the paper.
+    PLACEHOLDER = "[Old command output hidden to save space. {lines} lines omitted.]"
+
+    def __init__(self, window=10):
         self.window = window
 
     def build_view(self, history):
-        raise NotImplementedError("A: write this")
+        msgs = [t.as_message() for t in pinned(history)]
+        rest = body(history)
+        obs_ids = [t.id for t in rest if t.kind == "observation"]
+        visible = set(obs_ids[-self.window:]) if self.window > 0 else set()
+        hidden = []
+        for t in rest:
+            if t.kind == "observation" and t.id not in visible:
+                lines = len(t.content.splitlines())
+                msgs.append(t.as_message(self.PLACEHOLDER.format(lines=lines)))
+                hidden.append(t.id)
+            else:
+                msgs.append(t.as_message())  # actions and recent outputs, in full
+        return ContextView(msgs, hidden)

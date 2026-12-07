@@ -60,6 +60,32 @@ def test_masking_hides_old_keeps_new():
     assert llm.calls == []  # masking never calls the model
 
 
+def test_masking_keeps_exactly_10_recent_observations():
+    # Paper setting: M=10 most recent observations stay visible.
+    v, history, _ = view("masking", 40)
+    obs = [t.id for t in history if t.kind == "observation"]
+    assert v.hidden_ids == obs[:-10]
+    sent = "\n".join(m["content"] for m in v.messages)
+    for t in history:
+        if t.id in obs[-10:]:
+            assert t.content in sent
+
+
+def test_masking_keeps_every_action_and_one_message_per_turn():
+    # Paper: only observations are masked; the agent's reasoning and actions stay in full.
+    v, history, _ = view("masking", 40)
+    assert len(v.messages) == len(history)  # placeholders replace, never drop
+    sent = [m["content"] for m in v.messages]
+    for t in history:
+        if t.kind == "action":
+            assert t.content in sent
+
+
+def test_masking_hides_nothing_in_short_history():
+    v, _, _ = view("masking", 5)
+    assert v.hidden_ids == []
+
+
 # B: summarization
 
 def test_summarization_leaves_short_history_alone():
