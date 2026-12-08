@@ -14,9 +14,12 @@ from ctxbench.strategies.base import ContextStrategy, body, pinned  # noqa: F401
 class ObservationMasking(ContextStrategy):
     name = "masking"
 
-    # The Complexity Trap keeps the 10 most recent observations (M=10).
-    # The repo's original default was 5; changed to match the paper.
-    PLACEHOLDER = "[Old command output hidden to save space. {lines} lines omitted.]"
+    # The Complexity Trap (arXiv 2508.21433v3):
+    #   - window M = 10 turns (p. 6, Sec. 3.2); one observation per turn, so the
+    #     last 10 observations stay visible. The repo's default was 5 (SWE-agent's value, p. 18).
+    #   - placeholder example: "Previous 8 lines omitted for brevity." (p. 5, Sec. 3.1)
+    #   - only observations are masked; reasoning and actions kept in full (p. 5, Sec. 3.1)
+    PLACEHOLDER = "Previous {lines} lines omitted for brevity."
 
     def __init__(self, window=10):
         self.window = window
