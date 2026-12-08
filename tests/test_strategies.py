@@ -73,6 +73,38 @@ def test_summarization_summarizes_long_history_and_counts_the_cost():
     assert any("SUMMARY" in m["content"] for m in v.messages)
 
 
+def test_summarization_triggers_at_n_plus_m():
+    # Paper: summarize N = 21 turns once N + M = 31 have built up, keep the last M = 10 as-is.
+    v, _, llm = view("summarization", 30)
+    assert llm.calls == [] and v.hidden_ids == []
+    v, _, llm = view("summarization", 31)
+    assert len(llm.calls) == 1
+    assert v.hidden_ids == [f"obs-{s}" for s in range(1, 22)]
+    sent = "\n".join(m["content"] for m in v.messages)
+    assert "contents of file21.py" not in sent and "contents of file22.py" in sent
+    assert len(v.messages) == 2 + 1 + 2 * 10  # system, task, one summary, 10 turns
+
+
+def test_summarization_runs_every_n_steps_and_folds_in_the_old_summary():
+    replies = iter(["FIRST", "SECOND"])
+    llm = FakeLLM(lambda m: next(replies))
+    strategy = STRATEGIES["summarization"](llm)
+    history = fake_history(60)
+    paid_steps = []
+    for steps in range(1, 61):  # the agent calls build_view once per step, on a growing history
+        v = strategy.build_view(history[: 2 + 2 * steps])
+        if v.extra_tokens:
+            paid_steps.append(steps)
+    assert paid_steps == [31, 52]  # not on every step
+    first, second = (call[1]["content"] for call in llm.calls)
+    assert "<PROBLEM_STATEMENT>" in first and "<TURN-20>" in first and "<TURN-21>" not in first
+    assert "<PREVIOUS_CHECKPOINT>" in second and "FIRST" in second
+    # Only the latest summary is shown (static checkpointing)
+    sent = [m["content"] for m in v.messages]
+    assert sum("Checkpoint for the last" in c for c in sent) == 1 and "SECOND" in sent[2]
+    assert v.hidden_ids == [f"obs-{s}" for s in range(1, 43)]
+
+
 # C: hybrid
 
 def test_hybrid_compresses_long_history():
